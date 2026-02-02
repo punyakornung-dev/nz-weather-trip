@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My NZ Road Trip Weather</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --bg: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .dashboard {
+            display: flex;
+            background: rgba(255, 255, 255, 0.96);
+            width: 95%;
+            max-width: 1150px;
+            border-radius: 30px;
+            overflow: hidden;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.4);
+            animation: fadeIn 0.6s ease-out;
+        }
+
+        /* ฝั่งซ้าย: รายชื่อที่พัก/เมือง */
+        .city-sidebar {
+            flex: 1;
+            padding: 25px;
+            background: #fff;
+            border-right: 1px solid #eee;
+            max-height: 85vh;
+            overflow-y: auto;
+        }
+
+        /* ฝั่งขวา: แสดงผล */
+        .weather-main {
+            flex: 2;
+            padding: 40px;
+            background: #f8fafc;
+            text-align: center;
+        }
+
+        h3 { color: var(--primary); margin-bottom: 5px; }
+        .trip-label { font-size: 0.8rem; color: #3498db; font-weight: bold; margin-bottom: 15px; display: block; }
+
+        .city-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .btn-city {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 14px 15px;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: 0.2s;
+            text-align: left;
+            font-size: 0.95rem;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .btn-city:hover {
+            background: #f1f5f9;
+            border-color: var(--accent);
+            padding-left: 20px;
+        }
+
+        .btn-city.active {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+            box-shadow: 0 4px 12px rgba(52, 152, 219, 0.2);
+        }
+
+        .temp-big { font-size: 5.5rem; font-weight: bold; color: var(--accent); margin: 5px 0; }
+
+        .stats-box {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin: 25px 0;
+            padding: 15px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+        }
+
+        .forecast-row {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .forecast-card {
+            background: white;
+            padding: 12px;
+            border-radius: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        @media (max-width: 900px) {
+            .dashboard { flex-direction: column; }
+            .city-sidebar { max-height: 300px; border-right: none; border-bottom: 1px solid #eee; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="dashboard">
+    <div class="city-sidebar">
+        <h3>📍 My Destinations</h3>
+        <span class="trip-label">คลิกเพื่อดูอากาศที่พักของคุณ</span>
+        <div id="cityButtons" class="city-grid">
+            </div>
+    </div>
+
+    <div class="weather-main">
+        <h2 id="currentName">ยินดีต้อนรับสู่ทริปนิวซีแลนด์</h2>
+        <p id="welcomeMsg">เลือกสถานที่จากรายการด้านซ้ายเพื่อดูสภาพอากาศปัจจุบัน</p>
+        
+        <div id="weatherContent" style="display:none;">
+            <div class="temp-big" id="currentTemp">--°C</div>
+            <div id="currentDesc" style="font-size: 1.3rem; color: #666; text-transform: capitalize;">--</div>
+            
+            <div class="stats-box">
+                <div>💧 <b>ความชื้น:</b> <span id="hum">--</span>%</div>
+                <div>💨 <b>ลม:</b> <span id="wind">--</span> km/h</div>
+            </div>
+
+            <h4 style="text-align:left; margin-top:30px; color:#666;">พยากรณ์ล่วงหน้า 5 วัน</h4>
+            <div id="forecastRow" class="forecast-row"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_KEY = "60edcfa2f8e98ab134f7bcea10159d26";
+
+    // รายชื่อสถานที่ตามที่คุณส่งมา (จับคู่ ชื่อที่พัก กับ ชื่อเมืองสำหรับ API)
+    const myTrip = [
+        { label: "🏨 Airport Palms Motel", city: "Christchurch" },
+        { label: "🏔️ Lake Tekapo", city: "Lake Tekapo" },
+        { label: "⛺ Lakes Edge Holiday Park", city: "Lake Tekapo" },
+        { label: "⛰️ Glentanner (Mt. Cook)", city: "Mount Cook" },
+        { label: "🌊 Wanaka", city: "Wanaka" },
+        { label: "🚣 Te Anau", city: "Te Anau" },
+        { label: "👑 Queenstown", city: "Queenstown" },
+        { label: "🌲 Haast River Motels", city: "Haast" },
+        { label: "🧊 Franz Josef", city: "Franz Josef" },
+        { label: "🥝 Hokitika Kiwi Park", city: "Hokitika" },
+        { label: "🏖️ Punakaiki Beach Camp", city: "Punakaiki" },
+        { label: "🏙️ Christchurch", city: "Christchurch" }
+    ];
+
+    function createButtons() {
+        const container = document.getElementById('cityButtons');
+        myTrip.forEach(item => {
+            const btn = document.createElement('div');
+            btn.className = 'btn-city';
+            btn.innerHTML = `<span>${item.label}</span> <span>›</span>`;
+            btn.onclick = () => {
+                document.querySelectorAll('.btn-city').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById('welcomeMsg').style.display = 'none';
+                fetchWeather(item.city, item.label);
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    async function fetchWeather(city, label) {
+        try {
+            const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city},NZ&appid=${API_KEY}&units=metric&lang=th`);
+            const data = await res.json();
+            const resFor = await fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${city},NZ&appid=${API_KEY}&units=metric&lang=th`);
+            const dataFor = await resFor.json();
+
+            if(data.cod === 200) {
+                document.getElementById('weatherContent').style.display = 'block';
+                document.getElementById('currentName').innerText = label;
+                document.getElementById('currentTemp').innerText = Math.round(data.main.temp) + '°C';
+                document.getElementById('currentDesc').innerText = data.weather[0].description;
+                document.getElementById('hum').innerText = data.main.humidity;
+                document.getElementById('wind').innerText = data.wind.speed;
+                renderForecast(dataFor.list);
+            }
+        } catch (e) { console.error(e); }
+    }
+
+    function renderForecast(list) {
+        const container = document.getElementById('forecastRow');
+        container.innerHTML = '';
+        const daily = list.filter(f => f.dt_txt.includes("12:00:00"));
+        daily.slice(0, 5).forEach(day => {
+            const date = new Date(day.dt * 1000).toLocaleDateString('th-TH', {weekday: 'short'});
+            container.innerHTML += `
+                <div class="forecast-card">
+                    <div style="font-weight:bold; font-size:0.8rem; margin-bottom:5px;">${date}</div>
+                    <img src="https://openweathermap.org/img/wn/${day.weather[0].icon}.png" width="35">
+                    <div style="color:var(--accent); font-weight:bold;">${Math.round(day.main.temp)}°C</div>
+                </div>
+            `;
+        });
+    }
+
+    window.onload = createButtons;
+</script>
+
+</body>
+</html>
